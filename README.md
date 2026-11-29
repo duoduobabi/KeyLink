@@ -1,0 +1,112 @@
+# KeyLink
+
+一个轻量级的 macOS 菜单栏工具，让 Windows 键盘在 Mac 上更接近 Windows 的使用习惯。
+
+它做两件事：
+
+1. **系统层面交换 Ctrl 与 Command 修饰键**（需在系统设置中手动完成一次，可只对指定键盘生效）；
+2. **把常用 Windows 快捷键映射到对应的 macOS 操作**（由本 App 自动完成）。
+
+---
+
+## 功能
+
+内置 6 条快捷键规则，默认全部开启，可在面板中单独关闭：
+
+| Windows 按键 | 实际效果 |
+|---|---|
+| `Alt + Tab` | `Cmd + Tab` 切换应用，按住可循环 |
+| `Alt + \`` | `Cmd + \`` 切换当前应用的窗口，按住可循环 |
+| `PrintScreen` | `Cmd + Shift + 3` 全屏截图，保存到桌面 |
+| `Win + E` | 打开 Finder |
+| `Win + D` | 显示桌面，再按一次恢复 |
+| `Ctrl + Shift + Esc` | 打开活动监视器（任务管理器） |
+
+附加选项：
+
+- **开机自动启动**（默认关闭）
+- **切换应用时自动恢复最小化的窗口**（默认开启）：Alt+Tab 切到窗口被最小化、或窗口全被关闭的应用时，自动显示/重新打开其窗口，等价于 macOS 原生的「按住 Option 松开 Cmd」技巧。
+- **隐藏图标**：隐藏菜单栏图标，App 继续后台运行；再次双击 `dist/KeyLink.app` 即可恢复图标并打开面板。
+
+面板启动时会自动弹出。底部四个按钮：**隐藏图标 / 检查权限 / 检查更新 / 退出**。
+
+---
+
+## 前置设置：交换修饰键
+
+本 App 不修改系统修饰键设置，需要你手动设置一次：
+
+> 系统设置 → 键盘 → 键盘快捷键 → 修饰键
+>
+> 在弹出的窗口顶部「选择键盘」下拉框中，选中你的**外置 Windows 键盘**，
+> 然后把 **Control 改为 Command**，把 **Command 改为 Control**。
+
+面板里的说明文字可以点击，直接跳转到该设置页。这样设置只影响选中的外置键盘，Mac 自带键盘的按键行为保持不变。
+
+---
+
+## 构建与运行
+
+环境：macOS 13+，无需第三方依赖。需要安装 **Xcode Command Line Tools**（提供 `swiftc`，不需要完整的 Xcode.app）：
+
+```bash
+xcode-select --install     # 若尚未安装
+```
+
+可用 `xcode-select -p` 检查是否已安装（输出路径即表示已装好）。
+
+```bash
+cd /path/to/KeyLink
+./build.sh
+open dist/KeyLink.app
+```
+
+`build.sh` 的完整流程：用 `swiftc -O` 把 `Sources/` 下全部源码编译成可执行文件（约 10 秒，小项目全量编译即可）→ 连同 `Resources/Info.plist` 组装成 `.app` bundle → ad-hoc 签名。最终成品输出到 `dist/KeyLink.app`，项目根目录只保留源码和配置。
+
+首次运行会请求**辅助功能权限**（用于监听和改写按键）。请在系统设置中勾选 KeyLink：
+
+> 系统设置 → 隐私与安全性 → 辅助功能
+
+配置文件保存在 `~/Library/Application Support/KeyLink/config.json`。规则的技术定义以代码中的 `Sources/Presets.swift` 为准，配置文件只保存每条规则的开关状态和选项，增删规则时会自动迁移。
+
+---
+
+## ad-hoc 签名说明
+
+构建脚本使用 ad-hoc 签名（`codesign --sign -`），只适合本地运行。由于每次重新编译后签名哈希（cdhash）会变化，**可能导致系统已授予的辅助功能权限失效**——表现为面板顶部提示「尚未获得辅助功能权限」。遇到这种情况，去系统设置的辅助功能列表里取消勾选 KeyLink 再重新勾上即可。
+
+如需彻底避免，需要用 Developer ID 签名（Apple 开发者计划，¥688/年）并公证（notarization）。
+
+---
+
+## 技术原理
+
+事件链路：`HID → IOHIDSystem → WindowServer → CGEventTap → App`。
+
+- 通过 `CGEventTap`（`.cghidEventTap` / `.headInsertEventTap`）在事件到达应用前拦截按键；
+- 命中规则后吞掉原事件，按动作类型处理：合成组合键、维持按住状态、启动 App，或直接调用 Dock 私有函数；
+- `Cmd+Tab`、`Cmd+\`` 这类 WindowServer 级快捷键依赖修饰键的真实按下状态，因此用 `heldKeyCombo` 模拟持续按住 Cmd；
+- 「显示桌面」不是键盘事件而是 Dock 级动作，真机验证 7 种 F11/Fn 合成方式均无效，最终直接调用 `CoreDockSendNotification("com.apple.showdesktop.awake")`，与真实 F11 触发的请求一致；
+- 「自动恢复窗口」用辅助功能 API 恢复最小化窗口，用 `NSWorkspace.openApplication` 给无窗口应用发 reopen 请求（等价于点击 Dock 图标）。
+
+需要区分两件事：**系统修饰键交换**可以按设备指定（见上文，只对选中的外置键盘生效）；但**本 App 的快捷键映射**通过 CGEventTap 监听，macOS 公开 API 不提供按设备过滤事件的能力，所以映射规则本身是全局的——Mac 自带键盘若按下同样的组合键，也可能被映射。实际使用中这几乎无影响，因为 Windows 风格组合键（如 Option+Tab）在 Mac 键盘上很少会按到。
+
+---
+
+## 项目结构
+
+```
+KeyLink/
+├── Sources/
+│   ├── KeyLinkApp.swift    # 入口、菜单栏图标、面板、启动弹出
+│   ├── ContentView.swift   # 面板 UI 与 AppModel
+│   ├── EventEngine.swift   # CGEventTap 事件引擎与动作执行
+│   ├── Models.swift        # 规则模型、修饰键掩码、键码常量
+│   ├── Presets.swift       # 内置规则定义（技术定义源）
+│   └── ConfigStore.swift   # 配置读写与迁移
+├── Resources/Info.plist
+├── build.sh                # swiftc 编译 + 组装 .app + ad-hoc 签名
+├── dist/                   # 最终产物（build.sh 生成，已 gitignore）
+│   └── KeyLink.app
+└── README.md
+```

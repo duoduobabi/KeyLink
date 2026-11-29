@@ -1,0 +1,16 @@
+# 编译产物（由 build.sh 生成，最终 .app 在 dist/）
+dist/
+
+# macOS 系统文件
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# 日志与临时文件
+*.log
+*.tmp
+*.swp
+
+# 本地开发数据（项目日志等）
+.workbuddy/
