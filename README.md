@@ -2,10 +2,11 @@
 
 一个轻量级的 macOS 菜单栏工具，让 Windows 键盘在 Mac 上更接近 Windows 的使用习惯。
 
-它做两件事：
+它做三件事：
 
 1. **系统层面交换 Ctrl 与 Command 修饰键**（需在系统设置中手动完成一次，可只对指定键盘生效）；
-2. **把常用 Windows 快捷键映射到对应的 macOS 操作**（由本 App 自动完成）。
+2. **把常用 Windows 快捷键映射到对应的 macOS 操作**（由本 App 自动完成）；
+3. **增强鼠标滚轮**：反转滚动方向 + 平滑滚动。
 
 ---
 
@@ -22,11 +23,20 @@
 | `Win + D` | 显示桌面，再按一次恢复 |
 | `Ctrl + Shift + Esc` | 打开活动监视器（任务管理器） |
 
+### 鼠标滚动
+
+面板「鼠标滚动」区有两个开关：
+
+- **反转滚动方向**（默认开启）：把鼠标滚轮的方向反过来，符合 Windows 习惯。
+- **平滑滚动**（默认开启）：把一次滚轮动作插值成一连串小增量，滚动更顺滑。按住 Command 滚动时禁用平滑，直接按原始事件响应。
+
+两个开关都只作用于**鼠标滚轮**，触控板手势保持 macOS 原生手感。
+
 附加选项：
 
 - **开机自动启动**（默认关闭）
 - **切换应用时自动恢复最小化的窗口**（默认开启）：Alt+Tab 切到窗口被最小化、或窗口全被关闭的应用时，自动显示/重新打开其窗口，等价于 macOS 原生的「按住 Option 松开 Cmd」技巧。
-- **隐藏图标**：隐藏菜单栏图标，App 继续后台运行；再次双击 `dist/KeyLink.app` 即可恢复图标并打开面板。
+- **隐藏图标**：隐藏菜单栏图标，App 继续后台运行；再次双击 `dist/x86_64/KeyLink.app`（Intel）或 `dist/arm64/KeyLink.app`（M 芯片）即可恢复图标并打开面板。
 
 面板启动时会自动弹出。底部四个按钮：**隐藏图标 / 检查权限 / 检查更新 / 退出**。
 
@@ -58,10 +68,12 @@ xcode-select --install     # 若尚未安装
 ```bash
 cd /path/to/KeyLink
 ./build.sh
-open dist/KeyLink.app
+open dist/x86_64/KeyLink.app   # Intel 芯片
+# 或
+open dist/arm64/KeyLink.app    # M 芯片
 ```
 
-`build.sh` 的完整流程：用 `swiftc -O` 把 `Sources/` 下全部源码编译成可执行文件（约 10 秒，小项目全量编译即可）→ 连同 `Resources/Info.plist` 组装成 `.app` bundle → ad-hoc 签名。最终成品输出到 `dist/KeyLink.app`，项目根目录只保留源码和配置。
+`build.sh` 的完整流程：用 `swiftc -O` 分别为 x86_64 和 arm64 编译一份可执行文件（Swift 支持交叉编译，所以两种架构都能在这台机器上生成）→ 各自连同 `Resources/Info.plist` 组装成 `.app` bundle → ad-hoc 签名。最终输出两个成品：`dist/x86_64/KeyLink.app` 和 `dist/arm64/KeyLink.app`，文件名相同、分目录存放，按需选择对应芯片的版本运行；项目根目录只保留源码和配置。
 
 首次运行会请求**辅助功能权限**（用于监听和改写按键）。请在系统设置中勾选 KeyLink：
 
@@ -89,6 +101,13 @@ open dist/KeyLink.app
 - 「显示桌面」不是键盘事件而是 Dock 级动作，真机验证 7 种 F11/Fn 合成方式均无效，最终直接调用 `CoreDockSendNotification("com.apple.showdesktop.awake")`，与真实 F11 触发的请求一致；
 - 「自动恢复窗口」用辅助功能 API 恢复最小化窗口，用 `NSWorkspace.openApplication` 给无窗口应用发 reopen 请求（等价于点击 Dock 图标）。
 
+鼠标滚动由独立的 `ScrollEngine` 处理（实现原理参考 Mos，用 Swift 重写）：
+
+- 同样是 `CGEventTap` 拦截，但只监听 `.scrollWheel`，并通过 `momentumPhase / scrollPhase / scrollCount` 判定触控板并原样放行；
+- 「反转」把 `deltaAxis / pointDelta / fixedPtDelta` 三组字段同时取负（行增量必须最先写，否则系统会自动重算覆盖）；
+- 「平滑」吞掉原事件，用 60Hz 定时器逐帧投递小增量：`current += (buffer - current) × 0.085`，按残差收敛到 1px 停表；
+- 动画帧克隆原始滚轮事件作为模板（保留设备信息、行增量等字段），并标记 `eventSourceUserData` + `postToPid` 直投目标进程，避免重入死循环。
+
 需要区分两件事：**系统修饰键交换**可以按设备指定（见上文，只对选中的外置键盘生效）；但**本 App 的快捷键映射**通过 CGEventTap 监听，macOS 公开 API 不提供按设备过滤事件的能力，所以映射规则本身是全局的——Mac 自带键盘若按下同样的组合键，也可能被映射。实际使用中这几乎无影响，因为 Windows 风格组合键（如 Option+Tab）在 Mac 键盘上很少会按到。
 
 ---
@@ -100,13 +119,17 @@ KeyLink/
 ├── Sources/
 │   ├── KeyLinkApp.swift    # 入口、菜单栏图标、面板、启动弹出
 │   ├── ContentView.swift   # 面板 UI 与 AppModel
-│   ├── EventEngine.swift   # CGEventTap 事件引擎与动作执行
+│   ├── EventEngine.swift   # CGEventTap 按键引擎与动作执行
+│   ├── ScrollEngine.swift  # 鼠标滚轮反转与平滑滚动
 │   ├── Models.swift        # 规则模型、修饰键掩码、键码常量
 │   ├── Presets.swift       # 内置规则定义（技术定义源）
 │   └── ConfigStore.swift   # 配置读写与迁移
 ├── Resources/Info.plist
-├── build.sh                # swiftc 编译 + 组装 .app + ad-hoc 签名
+├── build.sh                # 双架构编译 + 组装 .app + ad-hoc 签名
 ├── dist/                   # 最终产物（build.sh 生成，已 gitignore）
-│   └── KeyLink.app
+│   ├── x86_64/
+│   │   └── KeyLink.app     # Intel 芯片
+│   └── arm64/
+│       └── KeyLink.app     # M 芯片
 └── README.md
 ```

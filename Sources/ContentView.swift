@@ -38,6 +38,23 @@ struct ContentView: View {
                 }
             }
 
+            Text("鼠标滚动")
+                .font(.headline)
+
+            VStack(alignment: .leading, spacing: 8) {
+                Toggle("反转滚动方向", isOn: Binding(
+                    get: { model.config.reverseVerticalScroll },
+                    set: { model.config.reverseVerticalScroll = $0 }
+                ))
+                Toggle("平滑滚动", isOn: Binding(
+                    get: { model.config.smoothScroll },
+                    set: { model.config.smoothScroll = $0 }
+                ))
+                Text("仅作用于鼠标滚轮，触控板保持原生设置。按住 Command 滚动时禁用平滑。")
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+            }
+
             VStack(alignment: .leading, spacing: 8) {
                 Toggle("开机自动启动", isOn: Binding(
                     get: { model.config.launchAtLogin },
@@ -127,14 +144,16 @@ struct ContentView: View {
 @MainActor
 final class AppModel: ObservableObject {
     @Published var config: AppConfig {
-        didSet { store.update(config); engine.updateConfig(config) }
+        didSet { store.update(config); engine.updateConfig(config); scrollEngine.updateConfig(config) }
     }
     @Published private(set) var permissionGranted = false
     @Published private(set) var engineRunning = false
+    @Published private(set) var scrollRunning = false
     /// 菜单栏图标是否隐藏（仅本次运行有效，重启 App 即恢复显示）
     @Published var isStatusBarIconHidden = false
 
     let engine: EventEngine
+    let scrollEngine: ScrollEngine
     private let store: ConfigStore
 
     init() {
@@ -142,10 +161,12 @@ final class AppModel: ObservableObject {
         let initialConfig = store.config
         self.store = store
         self.engine = EventEngine(config: initialConfig)
+        self.scrollEngine = ScrollEngine(config: initialConfig)
         self.config = initialConfig
         self.permissionGranted = EventEngine.isTrusted()
         if self.permissionGranted {
             self.engineRunning = self.engine.start()
+            self.scrollRunning = self.scrollEngine.start()
         }
         self.writeStatus()
     }
@@ -154,6 +175,7 @@ final class AppModel: ObservableObject {
         permissionGranted = EventEngine.isTrusted()
         guard permissionGranted else { writeStatus(); return }
         engineRunning = engine.start()
+        scrollRunning = scrollEngine.start()
         writeStatus()
     }
 
@@ -183,6 +205,7 @@ final class AppModel: ObservableObject {
         let text = """
         permission=\(permissionGranted)
         engine=\(engineRunning)
+        scroll=\(scrollRunning)
         rules=\(config.rules.filter { $0.enabled }.count)/\(config.rules.count)
         pid=\(ProcessInfo.processInfo.processIdentifier)
         updated=\(ISO8601DateFormatter().string(from: Date()))

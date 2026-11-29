@@ -91,16 +91,26 @@ struct AppConfig: Codable {
     /// 等价于 macOS 原生「按住 Option 再松开 Cmd」的技巧。
     var autoRestoreMinimized: Bool = true
 
+    // MARK: 鼠标滚轮
+    /// 垂直滚动方向反转（仅鼠标滚轮，触控板不受影响）
+    var reverseVerticalScroll: Bool = true
+    /// 平滑滚动：把滚轮事件插值成一连串小增量，接近触控板手感
+    var smoothScroll: Bool = true
+
     enum CodingKeys: String, CodingKey {
         case rules, launchAtLogin, showModifierGuideDone, autoRestoreMinimized
+        case reverseVerticalScroll, smoothScroll
     }
 
     init(rules: [KeyRule], launchAtLogin: Bool = false,
-         showModifierGuideDone: Bool = false, autoRestoreMinimized: Bool = true) {
+         showModifierGuideDone: Bool = false, autoRestoreMinimized: Bool = true,
+         reverseVerticalScroll: Bool = true, smoothScroll: Bool = true) {
         self.rules = rules
         self.launchAtLogin = launchAtLogin
         self.showModifierGuideDone = showModifierGuideDone
         self.autoRestoreMinimized = autoRestoreMinimized
+        self.reverseVerticalScroll = reverseVerticalScroll
+        self.smoothScroll = smoothScroll
     }
 
     /// 自定义解码：老配置文件缺少新字段时用默认值，避免解析失败导致用户设置丢失。
@@ -110,6 +120,8 @@ struct AppConfig: Codable {
         launchAtLogin = try c.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? false
         showModifierGuideDone = try c.decodeIfPresent(Bool.self, forKey: .showModifierGuideDone) ?? false
         autoRestoreMinimized = try c.decodeIfPresent(Bool.self, forKey: .autoRestoreMinimized) ?? true
+        reverseVerticalScroll = try c.decodeIfPresent(Bool.self, forKey: .reverseVerticalScroll) ?? true
+        smoothScroll = try c.decodeIfPresent(Bool.self, forKey: .smoothScroll) ?? true
     }
 }
 
