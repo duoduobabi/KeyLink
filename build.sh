@@ -20,8 +20,9 @@ build_app() {
     rm -rf "$dir"
     mkdir -p "$contents/MacOS" "$contents/Resources"
 
-    echo "==> 编译 $arch（swiftc -O，Sources/ 下全部源码）"
+    echo "==> 编译 $arch（swiftc -O + strip，Sources/ 下全部源码）"
     swiftc -O -target "$target" "$ROOT"/Sources/*.swift -o "$contents/MacOS/KeyLink"
+    strip "$contents/MacOS/KeyLink"
 
     if [ -f "$ROOT/Resources/Info.plist" ]; then
         cp "$ROOT/Resources/Info.plist" "$contents/Info.plist"
@@ -30,6 +31,11 @@ build_app() {
     if [ -f "$ROOT/Resources/AppIcon.icns" ]; then
         cp "$ROOT/Resources/AppIcon.icns" "$contents/Resources/"
     fi
+
+    # 本地化资源：zh.lproj / en.lproj
+    for lproj in "$ROOT"/Resources/*.lproj; do
+        [ -d "$lproj" ] && cp -R "$lproj" "$contents/Resources/"
+    done
 
     echo "==> 签名（ad-hoc，$arch）"
     codesign --force --deep --sign - "$app"

@@ -113,12 +113,18 @@ final class ScrollEngine {
         let pid = pid_t(event.getIntegerValueField(.eventTargetUnixProcessID))
         let reversed = config.reverseVerticalScroll
 
-        // 按住 Command 时跳过平滑，直接按原始滚轮事件响应。
-        // 同时停掉可能还在跑的平滑动画，避免残留帧干扰这次操作。
-        let commandHeld = event.flags.contains(.maskCommand)
-        if commandHeld { stopTimer() }
+        // 某些场景不适合平滑：
+        // 1. 按住 Command：用户要的是瞬时响应（比如缩放），平滑会拖慢。
+        // 2. Launchpad：翻页式界面需要一次较大的位移才翻页，平滑拆成几十个小帧后
+        //    要攒够多帧才翻页，表现为「滚一下先卡半天才切过去」。
+        // 这些场景直接按原始滚轮响应（反转仍生效），并停掉可能还在跑的平滑动画。
+        let launchpad = Self.isLaunchpad(event)
+        let skipSmooth = event.flags.contains(.maskCommand) || launchpad
+        // 诊断：记录滚动事件的目标进程与是否命中 Launchpad 豁免
+        Self.logScrollTarget(pid: pid, launchpad: launchpad)
+        if skipSmooth { stopTimer() }
 
-        if config.smoothScroll && !commandHeld {
+        if config.smoothScroll && !skipSmooth {
             // 吞掉原事件，改由逐帧合成的小增量事件驱动滚动。
             // 先克隆一份已应用反转的事件作为模板：行增量/fixed 增量的方向也要跟着反转，
             // 否则只认行增量的应用会滚反方向。
@@ -132,6 +138,47 @@ final class ScrollEngine {
         // 直接反转：三个字段同时取负，行增量必须最先写
         if reversed { Self.reverseY(event) }
         return Unmanaged.passUnretained(event)
+    }
+
+    /// Launchpad 是否处于激活状态（即滚动事件的目标是 Dock）。
+    /// 参考 Mos 的做法：macOS 10.15+ 的 Launchpad 依附在 Dock 进程里，事件目标 PID
+    /// 属于 Dock，而不是独立的 Launchpad.app。用 bundle id 判断会漏掉。
+    private static let dockExecutablePath = "/System/Library/CoreServices/Dock.app/Contents/MacOS/Dock"
+    private static var launchpadCache = false
+    private static var launchpadCacheTime: TimeInterval = 0
+
+    private static func isLaunchpad(_ event: CGEvent) -> Bool {
+        // macOS 26+ 的 Launchpad 已无分页，平滑是预期行为，不豁免
+        if #available(macOS 26.0, *) { return false }
+        // 1 秒内复用判断结果，避免每个滚动事件都遍历运行应用
+        let now = Date().timeIntervalSince1970
+        if now - launchpadCacheTime < 1.0 { return launchpadCache }
+
+        var active = false
+        if let running = NSWorkspace.shared.runningApplications.first(where: {
+            $0.processIdentifier == pid_t(event.getIntegerValueField(.eventTargetUnixProcessID))
+        }), running.executableURL?.path == dockExecutablePath {
+            active = true
+        }
+        launchpadCache = active
+        launchpadCacheTime = now
+        return active
+    }
+
+    /// 把最近一次滚动的目标进程写到诊断文件，便于确认 Launchpad 豁免是否命中。
+    private static func logScrollTarget(pid: pid_t, launchpad: Bool) {
+        let app = NSWorkspace.shared.runningApplications.first { $0.processIdentifier == pid }
+        let name = app?.localizedName ?? "?"
+        let path = app?.executableURL?.path ?? "?"
+        let line = "pid=\(pid) name=\(name) path=\(path) launchpad=\(launchpad)\n"
+        let file = NSHomeDirectory() + "/Library/Application Support/KeyLink/scroll-debug.log"
+        if let handle = FileHandle(forWritingAtPath: file) {
+            handle.seekToEndOfFile()
+            handle.write(Data(line.utf8))
+            handle.closeFile()
+        } else {
+            try? line.write(toFile: file, atomically: true, encoding: .utf8)
+        }
     }
 
     /// 触控板判定：momentumPhase / scrollPhase / scrollCount 任一非 0 即为触控板手势

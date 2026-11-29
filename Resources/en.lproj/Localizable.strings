@@ -1,0 +1,51 @@
+/* Language picker */
+"跟随系统" = "Follow System";
+"中文" = "Chinese";
+"English" = "English";
+
+/* Section titles and status */
+"快捷键规则" = "Keyboard Shortcuts";
+"鼠标滚动" = "Mouse Scrolling";
+"辅助功能权限已授予" = "Accessibility permission granted";
+"尚未获得辅助功能权限" = "Accessibility permission not granted";
+"映射运行中" = "Mapping active";
+"映射已停止" = "Mapping stopped";
+
+/* Shortcut rule details */
+"切换应用（按住可循环）" = "Switch apps (hold to cycle)";
+"切换当前应用的窗口（按住可循环）" = "Switch windows of current app (hold to cycle)";
+"全屏截图保存到桌面" = "Full-screen screenshot to Desktop";
+"打开 Finder（物理 Win 键交换后是 Ctrl）" = "Open Finder (physical Win key becomes Ctrl after swap)";
+"显示桌面（再按一次恢复）" = "Show Desktop (press again to restore)";
+"打开活动监视器（任务管理器）" = "Open Activity Monitor (Task Manager)";
+
+/* Mouse scrolling */
+"反转滚动方向" = "Reverse scroll direction";
+"平滑滚动" = "Smooth scrolling";
+"仅作用于鼠标滚轮，触控板保持原生设置。按住 Command 滚动时禁用平滑。" = "Mouse wheel only; trackpad keeps native behavior. Smoothing is disabled while holding Command.";
+
+/* Other options */
+"开机自动启动" = "Launch at login";
+"切换应用时自动恢复最小化的窗口" = "Restore minimized windows when switching apps";
+"开启后，Alt+Tab 切到窗口已最小化的应用时会自动显示窗口，无需再按 Option。" = "When enabled, Alt+Tab shows an app's minimized window automatically — no need to press Option.";
+
+/* Buttons */
+"隐藏图标" = "Hide Icon";
+"隐藏后再次双击 KeyLink.app 即可恢复图标并打开面板" = "Double-click KeyLink.app to restore the icon and reopen the panel";
+"检查权限" = "Check Permission";
+"检查更新" = "Check Updates";
+"退出" = "Quit";
+
+/* Modifier keys guide */
+"使用前请在 系统设置 → 键盘 → 键盘快捷键 → 修饰键 中，先在「选择键盘」里选中外置 Windows 键盘，再把 Control 改为 Command、Command 改为 Control。" = "Before use, go to System Settings → Keyboard → Keyboard Shortcuts → Modifier Keys. First select your external Windows keyboard under \"Select keyboard\", then set Control to Command and Command to Control.";
+"（点此打开设置）" = "(Open Settings)";
+
+/* Alerts */
+"需要辅助功能权限" = "Accessibility Permission Required";
+"打开系统设置" = "Open System Settings";
+"稍后" = "Later";
+"KeyLink 需要辅助功能权限才能监听并改写按键。请在系统设置中勾选 KeyLink，然后回来点“检查权限”。" = "KeyLink needs Accessibility permission to monitor and remap keystrokes. Please enable KeyLink in System Settings, then click \"Check Permission\".";
+"权限已授予" = "Permission Granted";
+"好" = "OK";
+"辅助功能权限正常，按键映射正在运行。" = "Accessibility permission is active and key mapping is running.";
+"当前已是最新版本。\n\n自动检查更新功能即将推出。" = "You are up to date.\n\nAutomatic update checks are coming soon.";

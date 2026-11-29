@@ -40,6 +40,17 @@
 
 面板启动时会自动弹出。底部四个按钮：**隐藏图标 / 检查权限 / 检查更新 / 退出**。
 
+### 语言
+
+面板最底部有语言选择器：**跟随系统 / 中文简体 / 中文繁体 / English**，切换立即生效，无需重启 App。
+
+- **跟随系统**（默认）：系统语言为中文时按简/繁显示对应中文，其它所有语言一律显示英文；
+- 选定某一项则固定使用该语言，不受系统语言影响。
+
+选项名始终用各自语言的原生写法（例如切到英文后仍是「中文简体」「中文繁体」），不会跟着界面语言一起翻译。
+
+选择会保存到配置文件。实现上用标准 `.lproj` + `Localizable.strings`，但文案在运行时按所选语言查表（而非依赖系统的 `preferredLocalizations`），所以才能不重启即时切换。老配置里的 `chinese` 值会自动迁移到简体中文。
+
 ---
 
 ## 前置设置：交换修饰键
@@ -124,7 +135,15 @@ KeyLink/
 │   ├── Models.swift        # 规则模型、修饰键掩码、键码常量
 │   ├── Presets.swift       # 内置规则定义（技术定义源）
 │   └── ConfigStore.swift   # 配置读写与迁移
-├── Resources/Info.plist
+├── Resources/
+│   ├── Info.plist
+│   ├── AppIcon.icns        # App 图标（微信绿底 + 白色键盘）
+│   ├── zh-Hans.lproj/      # 简体中文文案
+│   │   └── Localizable.strings
+│   ├── zh-Hant.lproj/      # 繁体中文文案
+│   │   └── Localizable.strings
+│   └── en.lproj/           # 英文文案
+│       └── Localizable.strings
 ├── build.sh                # 双架构编译 + 组装 .app + ad-hoc 签名
 ├── dist/                   # 最终产物（build.sh 生成，已 gitignore）
 │   ├── x86_64/

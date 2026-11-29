@@ -81,10 +81,21 @@ struct KeyRule: Codable, Identifiable, Hashable {
     }
 }
 
+// MARK: - 语言
+
+/// 界面语言：system = 中文系统显示简体中文，其它系统一律英文。
+enum AppLanguage: String, Codable {
+    case system
+    case simplifiedChinese
+    case traditionalChinese
+    case english
+}
+
 // MARK: - 配置
 
 struct AppConfig: Codable {
     var rules: [KeyRule]
+    var language: AppLanguage = .system
     var launchAtLogin: Bool = false
     var showModifierGuideDone: Bool = false
     /// Alt+Tab 切到「窗口被最小化」的应用时，自动恢复其窗口。
@@ -98,14 +109,15 @@ struct AppConfig: Codable {
     var smoothScroll: Bool = true
 
     enum CodingKeys: String, CodingKey {
-        case rules, launchAtLogin, showModifierGuideDone, autoRestoreMinimized
+        case rules, language, launchAtLogin, showModifierGuideDone, autoRestoreMinimized
         case reverseVerticalScroll, smoothScroll
     }
 
-    init(rules: [KeyRule], launchAtLogin: Bool = false,
+    init(rules: [KeyRule], language: AppLanguage = .system, launchAtLogin: Bool = false,
          showModifierGuideDone: Bool = false, autoRestoreMinimized: Bool = true,
          reverseVerticalScroll: Bool = true, smoothScroll: Bool = true) {
         self.rules = rules
+        self.language = language
         self.launchAtLogin = launchAtLogin
         self.showModifierGuideDone = showModifierGuideDone
         self.autoRestoreMinimized = autoRestoreMinimized
@@ -117,6 +129,13 @@ struct AppConfig: Codable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         rules = try c.decode([KeyRule].self, forKey: .rules)
+        // 兼容老配置：原先只有 chinese / english / system，chinese 一律视为简体中文
+        if let raw = try c.decodeIfPresent(String.self, forKey: .language) {
+            language = raw == "chinese" ? .simplifiedChinese
+                       : (AppLanguage(rawValue: raw) ?? .system)
+        } else {
+            language = .system
+        }
         launchAtLogin = try c.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? false
         showModifierGuideDone = try c.decodeIfPresent(Bool.self, forKey: .showModifierGuideDone) ?? false
         autoRestoreMinimized = try c.decodeIfPresent(Bool.self, forKey: .autoRestoreMinimized) ?? true
