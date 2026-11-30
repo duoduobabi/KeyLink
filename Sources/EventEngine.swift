@@ -32,6 +32,17 @@ final class EventEngine {
     /// heldKeyCombo 的状态：当前哪一个规则正在"按住"
     private var heldRuleID: String?
 
+    /// 原生 Cmd+Tab 观察状态：内置键盘按系统切换器时，Tab 按下置位，Cmd 松开时触发恢复。
+    /// 自己合成的事件在 handle() 开头已放行，不会污染这里。
+    private var nativeCmdTabObserved = false
+
+    /// 原生 Cmd+W 观察状态：最后一个窗口关闭后，若应用无可见窗口则切到上一个应用。
+    private var nativeCmdWObserved = false
+
+    /// 切走轮询的代际标记：每次启动新轮询链递增，旧链发现代际不符立即放弃。
+    /// 防止快速连按 Cmd+W 时多条链同时存活、重复切走应用（跳过目标应用）。
+    private var switchGeneration: UInt64 = 0
+
     /// 调试日志开关
     var verboseLogging = false
 
@@ -100,6 +111,9 @@ final class EventEngine {
         tap = nil
         runLoopSource = nil
         heldRuleID = nil
+        nativeCmdTabObserved = false
+        nativeCmdWObserved = false
+        switchGeneration += 1  // 作废仍在等待的切走轮询链
     }
 
     // MARK: - 事件处理
@@ -123,6 +137,7 @@ final class EventEngine {
         let flags = event.flags
         let isRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
         let modifiers = ModifierMask.from(flags)
+        let kbType = event.getIntegerValueField(.keyboardEventKeyboardType)
 
         if verboseLogging {
             let t = type == .keyDown ? "down" : type == .keyUp ? "up  " : type == .flagsChanged ? "flag" : "othr"
@@ -131,9 +146,9 @@ final class EventEngine {
 
         switch type {
         case .keyDown:
-            return handleKeyDown(key: key, modifiers: modifiers, isRepeat: isRepeat, event: event)
+            return handleKeyDown(key: key, modifiers: modifiers, isRepeat: isRepeat, kbType: kbType, event: event)
         case .keyUp:
-            return handleKeyUp(key: key, event: event)
+            return handleKeyUp(key: key, kbType: kbType, event: event)
         case .flagsChanged:
             return handleFlagsChanged(key: key, modifiers: modifiers, event: event)
         default:
@@ -175,11 +190,30 @@ final class EventEngine {
                 scheduleRestoreMinimizedWindows()
             }
         }
+
+        // 原生 Cmd+Tab / Cmd+W 收尾：Cmd 松开时，这两个序列才算真正完成。
+        // 只在没有 held 规则激活时处理；合成事件在 handle() 入口已放行，不会走到这里。
+        if heldRuleID == nil,
+           let changedMod = modifier(forKeyCode: key),
+           changedMod == .command,
+           !modifiers.contains(.command) {
+            if nativeCmdTabObserved {
+                nativeCmdTabObserved = false
+                // Cmd+Tab：切换器关闭、目标应用已激活，恢复它的最小化窗口。
+                if config.autoRestoreMinimized { scheduleRestoreMinimizedWindows() }
+            }
+            if nativeCmdWObserved {
+                nativeCmdWObserved = false
+                // Cmd+W：等窗口关闭动画完成，若前台应用已无可见窗口则切到上一个应用。
+                if config.switchAfterCloseAllWindows { scheduleSwitchFromWindowlessApp() }
+            }
+        }
+
         return Unmanaged.passUnretained(event)
     }
 
     private func handleKeyDown(key: UInt16, modifiers: ModifierMask, isRepeat: Bool,
-                               event: CGEvent) -> Unmanaged<CGEvent>? {
+                               kbType: Int64, event: CGEvent) -> Unmanaged<CGEvent>? {
         // 若当前有 held 规则激活，同一 key 的再次按下（无论是自动重复还是用户连点）
         // 都只推进循环切换，不重复按下 Cmd
         if let heldID = heldRuleID,
@@ -191,7 +225,17 @@ final class EventEngine {
             return nil
         }
 
-        guard let rule = config.rules.first(where: { $0.enabled && $0.matches(key: key, modifiers: modifiers) }) else {
+        guard let rule = config.rules.first(where: { $0.enabled && $0.matches(key: key, modifiers: modifiers, keyboardType: kbType) }) else {
+            // 原生 Cmd+Tab：没被任何规则拦截，放行给系统切换器。记一笔，等 Cmd 松开
+            // （切换真正生效）后恢复目标应用的最小化窗口，与 Alt+Tab 行为统一。
+            // 被映射规则吃掉的 Cmd+Tab（如外接键盘→Ctrl+Tab）不会走到这里。
+            if config.autoRestoreMinimized && key == KeyCode.tab && modifiers.contains(.command) {
+                nativeCmdTabObserved = true
+            }
+            // 原生 Cmd+W：放行给应用关窗。之后 Cmd 松开时检查前台是否已无可见窗口。
+            if config.switchAfterCloseAllWindows && key == KeyCode.w && modifiers.contains(.command) {
+                nativeCmdWObserved = true
+            }
             return Unmanaged.passUnretained(event)
         }
 
@@ -224,7 +268,7 @@ final class EventEngine {
         }
     }
 
-    private func handleKeyUp(key: UInt16, event: CGEvent) -> Unmanaged<CGEvent>? {
+    private func handleKeyUp(key: UInt16, kbType: Int64, event: CGEvent) -> Unmanaged<CGEvent>? {
         if let heldID = heldRuleID,
            let rule = config.rules.first(where: { $0.id == heldID && $0.enabled }),
            key == rule.keyCode {
@@ -238,7 +282,7 @@ final class EventEngine {
 
         // 普通组合键：需要补一个抬起事件，否则目标应用会认为键一直按着
         let modifiers = ModifierMask.from(event.flags)
-        if let rule = config.rules.first(where: { $0.enabled && $0.matches(key: key, modifiers: modifiers) }) {
+        if let rule = config.rules.first(where: { $0.enabled && $0.matches(key: key, modifiers: modifiers, keyboardType: kbType) }) {
             switch rule.action {
             case .keyCombo(let k, let mods):
                 postKey(k, down: false, flags: mods.cgFlags)
@@ -262,12 +306,13 @@ final class EventEngine {
         e.post(tap: .cghidEventTap)
     }
 
-    /// Alt+Tab 切换完成后，处理「切过去没窗口」的应用，复现原生 Option 技巧的效果。
+    /// Alt+Tab / 原生 Cmd+Tab 切换完成后，处理「切过去没窗口」的应用，复现原生 Option 技巧的效果。
     /// 参考 Command Reopen 开源项目的成熟做法：
     ///   1. 用 CGWindowList 判断目标应用有没有「可见窗口」（最小化/关闭都不算）。
     ///   2. 有最小化的窗口 → 用辅助功能 API 直接 unminimize（真机已验证有效）。
-    ///   3. 完全没有窗口（Cmd+W 关光）→ 发 reopen 请求（NSWorkspace.openApplication，
+    ///   3. 完全没有窗口 → 发 reopen 请求（NSWorkspace.openApplication，
     ///      等价于点击 Dock 图标，应用自己决定恢复或新建默认窗口），不是 Cmd+N。
+    ///      Cmd+W 关掉最后一个窗口的场景改由 scheduleSwitchFromWindowlessApp 切到上一个应用。
     private func scheduleRestoreMinimizedWindows() {
         DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(150)) { [weak self] in
             guard let self, self.config.autoRestoreMinimized else { return }
@@ -297,13 +342,54 @@ final class EventEngine {
             }
             if restored > 0 { return }
 
-            // 一个窗口都没有（Cmd+W 关光）→ 发 reopen 请求
+            // 一个窗口都没有 → 发 reopen 请求，让应用自己恢复/新建默认窗口。
             guard let appURL = app.bundleURL else { return }
             let configuration = NSWorkspace.OpenConfiguration()
             configuration.activates = true
             configuration.createsNewApplicationInstance = false
             NSWorkspace.shared.openApplication(at: appURL, configuration: configuration) { _, _ in }
         }
+    }
+
+    /// Cmd+W 关掉最后一个窗口后：若前台应用已无可见窗口，合成一次 Cmd+Tab「点一下」，
+    /// 让它按系统 MRU 顺序切到上一个应用（就是手动按 Cmd+Tab 松开的效果）。
+    /// 关窗有动画，固定延迟要么等太久要么太早误判；改为每 50ms 轮询，窗口一消失立刻切走。
+    private func scheduleSwitchFromWindowlessApp() {
+        guard let app = NSWorkspace.shared.frontmostApplication else { return }
+        let targetPID = pid_t(app.processIdentifier)
+        let stepMs = 50
+        let maxWaitMs = 500   // 兜底：动画极慢或应用特殊时不再等，避免无限轮询
+
+        // 新链启动即作废旧链；捕获自己的代际，回调里不符就放弃。
+        // 快速连按 Cmd+W 时只会让最后一条链切走，不会跳过目标应用。
+        switchGeneration += 1
+        let generation = switchGeneration
+
+        func poll(_ elapsedMs: Int) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(stepMs)) { [weak self] in
+                guard let self, self.config.switchAfterCloseAllWindows else { return }
+                guard generation == self.switchGeneration else { return }  // 已被更新的链作废
+                // 期间用户自己切了应用 → 不再干预
+                guard let current = NSWorkspace.shared.frontmostApplication,
+                      pid_t(current.processIdentifier) == targetPID else { return }
+
+                if Self.hasVisibleWindow(ownerPID: targetPID) {
+                    // 还有可见窗口：要么关的不是最后一个，要么动画未完成。继续等，超时放弃。
+                    if elapsedMs + stepMs < maxWaitMs { poll(elapsedMs + stepMs) }
+                    return
+                }
+
+                // 窗口已消失 → 合成一次 Cmd+Tab 轻点切走，并作废其它所有存活链。
+                // 事件带 syntheticMagic，入口即放行，不会被自己的规则/观察逻辑再次处理。
+                self.switchGeneration += 1
+                let cmdFlags: CGEventFlags = .maskCommand
+                self.postKey(KeyCode.command, down: true, flags: cmdFlags)
+                self.postKey(KeyCode.tab, down: true, flags: cmdFlags)
+                self.postKey(KeyCode.tab, down: false, flags: cmdFlags)
+                self.postKey(KeyCode.command, down: false, flags: [])
+            }
+        }
+        poll(0)
     }
 
     /// 目标应用是否有「可见窗口」：屏幕上、alpha>0、layer==0、尺寸≥32。

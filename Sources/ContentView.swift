@@ -7,11 +7,19 @@ extension Notification.Name {
     static let keyLinkToggleStatusBarIcon = Notification.Name("keyLinkToggleStatusBarIcon")
 }
 
+/// 检查更新的结果，用于弹窗展示
+enum UpdateResult {
+    case newVersion(ReleaseInfo)
+    case upToDate
+    case failed
+}
+
 struct ContentView: View {
     @ObservedObject var model: AppModel
     @State private var showingPermissionAlert = false
     @State private var showingPermissionOK = false
     @State private var showingUpdateAlert = false
+    @State private var updateResult: UpdateResult?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -71,7 +79,18 @@ struct ContentView: View {
                         model.config.autoRestoreMinimized = newValue
                     }
                 ))
-                Text(model.l("开启后，Alt+Tab 切到窗口已最小化的应用时会自动显示窗口，无需再按 Option。"))
+                Text(model.l("开启后，Alt+Tab 或 Cmd+Tab 切到窗口已最小化的应用时会自动显示窗口，无需再按 Option。"))
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Toggle(model.l("关闭最后一个窗口后切换应用"), isOn: Binding(
+                    get: { model.config.switchAfterCloseAllWindows },
+                    set: { newValue in
+                        model.config.switchAfterCloseAllWindows = newValue
+                    }
+                ))
+                Text(model.l("开启后，Cmd+W 关掉应用最后一个窗口时会自动切到上一个应用。"))
                     .font(.caption2)
                     .foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -86,7 +105,20 @@ struct ContentView: View {
                             showingPermissionAlert = true
                         }
                     }
-                    Button(model.l("检查更新")) { showingUpdateAlert = true }
+                    Button {
+                        model.checkForUpdates { result in
+                            updateResult = result
+                            showingUpdateAlert = true
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(model.l("检查更新"))
+                            // 自动检测到新版本时显示小圆点提示，不自动弹窗打扰
+                            if model.cachedUpdate != nil {
+                                Circle().fill(Color.orange).frame(width: 6, height: 6)
+                            }
+                        }
+                    }
                     Button(model.l("退出")) { model.quitApp() }
                 }
             }
@@ -131,7 +163,10 @@ struct ContentView: View {
         }
         .padding(16)
         .frame(width: 460)
-        .onAppear { model.startEngineIfPossible() }
+        .onAppear {
+            model.startEngineIfPossible()
+            model.autoCheckForUpdatesIfNeeded()
+        }
         .alert(Text(model.l("需要辅助功能权限")), isPresented: $showingPermissionAlert) {
             Button(model.l("打开系统设置")) {
                 NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
@@ -145,16 +180,40 @@ struct ContentView: View {
         } message: {
             Text(model.l("辅助功能权限正常，按键映射正在运行。"))
         }
-        .alert(Text(model.l("检查更新")), isPresented: $showingUpdateAlert) {
-            Button(model.l("好"), role: .cancel) {}
-        } message: {
-            Text(model.l("当前已是最新版本。\n\n自动检查更新功能即将推出。"))
+        .alert(Text(model.l("检查更新")), isPresented: $showingUpdateAlert, presenting: updateResult) { result in
+            switch result {
+            case .newVersion(let info):
+                Button(model.l("前往下载")) {
+                    NSWorkspace.shared.open(info.htmlURL)
+                }
+                Button(model.l("稍后"), role: .cancel) {}
+            case .upToDate:
+                Button(model.l("好"), role: .cancel) {}
+            case .failed:
+                Button(model.l("好"), role: .cancel) {}
+            }
+        } message: { result in
+            switch result {
+            case .newVersion(let info):
+                Text(updateMessage(for: info))
+            case .upToDate:
+                Text(model.l("当前已是最新版本。"))
+            case .failed:
+                Text(model.l("检查更新失败，请稍后重试。"))
+            }
         }
     }
 
     /// 从 Info.plist 的 CFBundleShortVersionString 读取版本号，不硬编码。
     private var version: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+    }
+
+    /// 有新版本时的弹窗文案：版本号 + 发行说明（若有）
+    private func updateMessage(for info: ReleaseInfo) -> String {
+        let base = String(format: model.l("发现新版本 %@，是否前往下载页面？"), info.version)
+        let notes = info.body.trimmingCharacters(in: .whitespacesAndNewlines)
+        return notes.isEmpty ? base : base + "\n\n" + notes
     }
 
     private var statusBanner: some View {
@@ -183,10 +242,21 @@ final class AppModel: ObservableObject {
     @Published private(set) var scrollRunning = false
     /// 菜单栏图标是否隐藏（仅本次运行有效，重启 App 即恢复显示）
     @Published var isStatusBarIconHidden = false
+    /// 自动检查缓存到的新版本信息（非 nil 时在按钮上显示圆点提示）
+    @Published private(set) var cachedUpdate: ReleaseInfo?
 
     let engine: EventEngine
     let scrollEngine: ScrollEngine
     private let store: ConfigStore
+    private let updateChecker = UpdateChecker()
+
+    /// 上次自动检查日期在 UserDefaults 中的 key
+    private let lastUpdateCheckKey = "KeyLink.lastUpdateCheckDate"
+
+    /// 从 Info.plist 读取的当前版本
+    private var currentVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+    }
 
     init() {
         let store = ConfigStore()
@@ -291,6 +361,52 @@ final class AppModel: ObservableObject {
             }
         } catch {
             NSLog("[KeyLink] 开机自启设置失败: \(error)")
+        }
+    }
+
+    // MARK: - 更新检查
+
+    /// 手动点击「检查更新」：总是请求网络，结果回调给界面弹窗展示。
+    func checkForUpdates(completion: @escaping (UpdateResult) -> Void) {
+        updateChecker.checkLatest { [weak self] result in
+            guard let self else { return }
+            Task { @MainActor in
+                switch result {
+                case .success(let info):
+                    let newer = UpdateChecker.isNewer(info.version, than: self.currentVersion)
+                    if newer {
+                        self.cachedUpdate = info
+                    } else {
+                        self.cachedUpdate = nil
+                        UserDefaults.standard.set(Date(), forKey: self.lastUpdateCheckKey)
+                    }
+                    completion(newer ? .newVersion(info) : .upToDate)
+                case .failure:
+                    // 手动检查失败时给一次轻量提示；自动检查失败则静默
+                    completion(.failed)
+                }
+            }
+        }
+    }
+
+    /// 每天自动检查一次（仅在面板出现时触发）：静默请求，有新版本只标记圆点，不弹窗。
+    func autoCheckForUpdatesIfNeeded() {
+        let defaults = UserDefaults.standard
+        if let last = defaults.object(forKey: lastUpdateCheckKey) as? Date,
+           Calendar.current.isDateInToday(last) {
+            return
+        }
+        // 先记下今天，避免检查失败时反复请求
+        defaults.set(Date(), forKey: lastUpdateCheckKey)
+        updateChecker.checkLatest { [weak self] result in
+            guard let self else { return }
+            Task { @MainActor in
+                if case .success(let info) = result {
+                    // 已是最新则清除上次的圆点标记（跨天场景）
+                    self.cachedUpdate = UpdateChecker.isNewer(info.version, than: self.currentVersion) ? info : nil
+                }
+                // 失败保持原状，下次再试
+            }
         }
     }
 

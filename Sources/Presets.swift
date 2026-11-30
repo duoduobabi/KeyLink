@@ -31,6 +31,22 @@ enum Presets {
             action: .heldKeyCombo(keyCode: KeyCode.graveAlt, modifiers: .command),
             enabled: true
         ),
+        // Cmd+Tab → Ctrl+Tab（仅外接键盘）
+        // Windows 习惯：Ctrl+Tab 在浏览器/IDE 里切换标签页。但本机系统已把
+        // Ctrl/Command 交换，物理 Ctrl+Tab 到 App 里变成 Cmd+Tab（系统应用切换器）。
+        // 这里把外接键盘的 Cmd+Tab 改回 Ctrl+Tab，恢复切标签页行为。
+        // keyboardType=40 限定只在外接 USB 键盘生效，内置键盘(58)保持原生 Cmd+Tab 切应用。
+        KeyRule(
+            id: "cmd-tab-to-ctrl-tab",
+            name: "Cmd + Tab → Ctrl + Tab",
+            detail: "外接键盘切换标签页（内置键盘不受影响）",
+            keyCode: KeyCode.tab,
+            requiredModifiers: .command,
+            excludedModifiers: [.control, .option, .shift],
+            action: .keyCombo(keyCode: KeyCode.tab, modifiers: .control),
+            enabled: true,
+            keyboardType: 40
+        ),
         // PrintScreen → Cmd+Shift+3 截图
         KeyRule(
             id: "printscreen",

@@ -72,11 +72,48 @@ struct KeyRule: Codable, Identifiable, Hashable {
     let excludedModifiers: ModifierMask
     let action: RuleAction
     var enabled: Bool
+    /// 限定触发键盘的 keyboardType（CGEvent 的 keyboardEventKeyboardType）。
+    /// nil 表示不限键盘；40 = 外接 USB 键盘（实测本机外接键盘为 40，内置为 58）。
+    /// 用于「Cmd+Tab 仅在外部键盘生效」这类需求，避免影响内置键盘的原生行为。
+    var keyboardType: Int64?
 
-    func matches(key: UInt16, modifiers: ModifierMask) -> Bool {
+    enum CodingKeys: String, CodingKey {
+        case id, name, detail, keyCode, requiredModifiers, excludedModifiers, action, enabled
+        case keyboardType
+    }
+
+    init(id: String, name: String, detail: String, keyCode: UInt16,
+         requiredModifiers: ModifierMask, excludedModifiers: ModifierMask,
+         action: RuleAction, enabled: Bool, keyboardType: Int64? = nil) {
+        self.id = id
+        self.name = name
+        self.detail = detail
+        self.keyCode = keyCode
+        self.requiredModifiers = requiredModifiers
+        self.excludedModifiers = excludedModifiers
+        self.action = action
+        self.enabled = enabled
+        self.keyboardType = keyboardType
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        detail = try c.decode(String.self, forKey: .detail)
+        keyCode = try c.decode(UInt16.self, forKey: .keyCode)
+        requiredModifiers = try c.decode(ModifierMask.self, forKey: .requiredModifiers)
+        excludedModifiers = try c.decode(ModifierMask.self, forKey: .excludedModifiers)
+        action = try c.decode(RuleAction.self, forKey: .action)
+        enabled = try c.decode(Bool.self, forKey: .enabled)
+        keyboardType = try c.decodeIfPresent(Int64.self, forKey: .keyboardType)
+    }
+
+    func matches(key: UInt16, modifiers: ModifierMask, keyboardType: Int64? = nil) -> Bool {
         guard key == keyCode else { return false }
         guard requiredModifiers.isSubset(of: modifiers) else { return false }
         guard excludedModifiers.intersection(modifiers).isEmpty else { return false }
+        if let required = self.keyboardType, required != keyboardType { return false }
         return true
     }
 }
@@ -101,6 +138,8 @@ struct AppConfig: Codable {
     /// Alt+Tab 切到「窗口被最小化」的应用时，自动恢复其窗口。
     /// 等价于 macOS 原生「按住 Option 再松开 Cmd」的技巧。
     var autoRestoreMinimized: Bool = true
+    /// Cmd+W 关掉应用最后一个窗口后，自动切到上一个应用。
+    var switchAfterCloseAllWindows: Bool = true
 
     // MARK: 鼠标滚轮
     /// 垂直滚动方向反转（仅鼠标滚轮，触控板不受影响）
@@ -110,17 +149,20 @@ struct AppConfig: Codable {
 
     enum CodingKeys: String, CodingKey {
         case rules, language, launchAtLogin, showModifierGuideDone, autoRestoreMinimized
+        case switchAfterCloseAllWindows
         case reverseVerticalScroll, smoothScroll
     }
 
     init(rules: [KeyRule], language: AppLanguage = .system, launchAtLogin: Bool = false,
          showModifierGuideDone: Bool = false, autoRestoreMinimized: Bool = true,
+         switchAfterCloseAllWindows: Bool = true,
          reverseVerticalScroll: Bool = true, smoothScroll: Bool = true) {
         self.rules = rules
         self.language = language
         self.launchAtLogin = launchAtLogin
         self.showModifierGuideDone = showModifierGuideDone
         self.autoRestoreMinimized = autoRestoreMinimized
+        self.switchAfterCloseAllWindows = switchAfterCloseAllWindows
         self.reverseVerticalScroll = reverseVerticalScroll
         self.smoothScroll = smoothScroll
     }
@@ -139,6 +181,7 @@ struct AppConfig: Codable {
         launchAtLogin = try c.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? false
         showModifierGuideDone = try c.decodeIfPresent(Bool.self, forKey: .showModifierGuideDone) ?? false
         autoRestoreMinimized = try c.decodeIfPresent(Bool.self, forKey: .autoRestoreMinimized) ?? true
+        switchAfterCloseAllWindows = try c.decodeIfPresent(Bool.self, forKey: .switchAfterCloseAllWindows) ?? true
         reverseVerticalScroll = try c.decodeIfPresent(Bool.self, forKey: .reverseVerticalScroll) ?? true
         smoothScroll = try c.decodeIfPresent(Bool.self, forKey: .smoothScroll) ?? true
     }

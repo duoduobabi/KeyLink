@@ -13,6 +13,7 @@
 
 /* Shortcut rule details */
 "切换应用（按住可循环）" = "Switch apps (hold to cycle)";
+"外接键盘切换标签页（内置键盘不受影响）" = "Switch tabs on external keyboard (built-in keyboard unaffected)";
 "切换当前应用的窗口（按住可循环）" = "Switch windows of current app (hold to cycle)";
 "全屏截图保存到桌面" = "Full-screen screenshot to Desktop";
 "打开 Finder（物理 Win 键交换后是 Ctrl）" = "Open Finder (physical Win key becomes Ctrl after swap)";
@@ -27,7 +28,9 @@
 /* Other options */
 "开机自动启动" = "Launch at login";
 "切换应用时自动恢复最小化的窗口" = "Restore minimized windows when switching apps";
-"开启后，Alt+Tab 切到窗口已最小化的应用时会自动显示窗口，无需再按 Option。" = "When enabled, Alt+Tab shows an app's minimized window automatically — no need to press Option.";
+"开启后，Alt+Tab 或 Cmd+Tab 切到窗口已最小化的应用时会自动显示窗口，无需再按 Option。" = "When enabled, Alt+Tab or Cmd+Tab shows an app's minimized window automatically — no need to press Option.";
+"关闭最后一个窗口后切换应用" = "Switch app after closing the last window";
+"开启后，Cmd+W 关掉应用最后一个窗口时会自动切到上一个应用。" = "When enabled, Cmd+W switches to the previous app after closing its last window.";
 
 /* Buttons */
 "隐藏图标" = "Hide Icon";
@@ -48,4 +51,7 @@
 "权限已授予" = "Permission Granted";
 "好" = "OK";
 "辅助功能权限正常，按键映射正在运行。" = "Accessibility permission is active and key mapping is running.";
-"当前已是最新版本。\n\n自动检查更新功能即将推出。" = "You are up to date.\n\nAutomatic update checks are coming soon.";
+"当前已是最新版本。" = "You are up to date.";
+"检查更新失败，请稍后重试。" = "Could not check for updates. Please try again later.";
+"前往下载" = "Download";
+"发现新版本 %@，是否前往下载页面？" = "Version %@ is available. Open the download page?";
