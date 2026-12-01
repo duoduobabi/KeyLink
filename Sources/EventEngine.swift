@@ -5,9 +5,7 @@ import ApplicationServices
 import AppKit
 import Darwin
 
-/// Dock 私有函数：直接请求显示桌面。
-/// 合成 F11 按键无法触发 Dock 级「显示桌面」（真机诊断 7 种方式全部无效），
-/// 这个函数正是真实 F11 让 Dock 执行的同一个动作（Desktop Please 等开源项目同款做法）。
+/// 直接调用 Dock 的显示桌面通知；合成 F11 按键无法触发 Dock 级「显示桌面」。
 private let coreDockSendNotification: (@convention(c) (CFString, UnsafeMutableRawPointer?) -> Void)? = {
     guard let handle = dlopen("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices", RTLD_LAZY),
           let symbol = dlsym(handle, "CoreDockSendNotification") else { return nil }

@@ -96,9 +96,8 @@ enum Presets {
             enabled: true
         ),
         // 物理 Win+D → 逻辑 Ctrl+D → 显示桌面
-        // 显示桌面是 Dock 级动作，不是键盘事件：真机诊断证明 7 种 F11/Fn 合成方式全部无效。
-        // 唯一可靠方式是直接调 Dock 私有函数 CoreDockSendNotification("com.apple.showdesktop.awake")，
-        // 与真实 F11 让 Dock 执行的请求完全相同（Desktop Please / openlogi-inject 同款做法）。
+        // 显示桌面是 Dock 级动作，不是键盘事件；合成 F11/Fn 无法触发，
+        // 直接调用 Dock 的 CoreDockSendNotification("com.apple.showdesktop.awake")。
         KeyRule(
             id: "win-d",
             name: "Win + D",

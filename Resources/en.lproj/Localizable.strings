@@ -33,6 +33,8 @@
 "开启后，Alt+Tab 或 Cmd+Tab 切到窗口已最小化的应用时会自动显示窗口，无需再按 Option。" = "When enabled, Alt+Tab or Cmd+Tab shows an app's minimized window automatically — no need to press Option.";
 "关闭最后一个窗口后切换应用" = "Switch app after closing the last window";
 "开启后，Cmd+W 关掉应用最后一个窗口时会自动切到上一个应用。" = "When enabled, Cmd+W switches to the previous app after closing its last window.";
+"合盖不休眠" = "Prevent sleep when lid is closed";
+"合上盖子后保持系统运行，适合接电外接显示器使用；用电池时建议关闭，避免发热耗电。" = "Keep the Mac running with the lid closed. Best with power and an external display; turn off on battery to avoid heat and drain.";
 
 /* Buttons */
 "隐藏图标" = "Hide Icon";

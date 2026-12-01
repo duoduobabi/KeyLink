@@ -54,7 +54,7 @@ enum RuleAction: Codable, Hashable {
     case launchApp(bundleID: String)
     /// 延后合成一组按键（用于让 App 有激活时间）
     case delayedKeyCombo(keyCode: UInt16, modifiers: ModifierMask, delayMs: Int)
-    /// 直接请求 Dock 显示桌面（私有 API，合成 F11 无法触发 Dock 级快捷键）
+    /// 直接请求 Dock 显示桌面（合成 F11 无法触发 Dock 级快捷键）
     case showDesktop
 }
 
@@ -140,6 +140,8 @@ struct AppConfig: Codable {
     var autoRestoreMinimized: Bool = true
     /// Cmd+W 关掉应用最后一个窗口后，自动切到上一个应用。
     var switchAfterCloseAllWindows: Bool = true
+    /// 合盖不休眠：禁用内核的合盖睡眠路径，建议接电源时使用。
+    var clamshellNoSleep: Bool = false
 
     // MARK: 鼠标滚轮
     /// 垂直滚动方向反转（仅鼠标滚轮，触控板不受影响）
@@ -149,13 +151,13 @@ struct AppConfig: Codable {
 
     enum CodingKeys: String, CodingKey {
         case rules, language, launchAtLogin, showModifierGuideDone, autoRestoreMinimized
-        case switchAfterCloseAllWindows
+        case switchAfterCloseAllWindows, clamshellNoSleep
         case reverseVerticalScroll, smoothScroll
     }
 
     init(rules: [KeyRule], language: AppLanguage = .system, launchAtLogin: Bool = false,
          showModifierGuideDone: Bool = false, autoRestoreMinimized: Bool = true,
-         switchAfterCloseAllWindows: Bool = true,
+         switchAfterCloseAllWindows: Bool = true, clamshellNoSleep: Bool = false,
          reverseVerticalScroll: Bool = true, smoothScroll: Bool = true) {
         self.rules = rules
         self.language = language
@@ -163,6 +165,7 @@ struct AppConfig: Codable {
         self.showModifierGuideDone = showModifierGuideDone
         self.autoRestoreMinimized = autoRestoreMinimized
         self.switchAfterCloseAllWindows = switchAfterCloseAllWindows
+        self.clamshellNoSleep = clamshellNoSleep
         self.reverseVerticalScroll = reverseVerticalScroll
         self.smoothScroll = smoothScroll
     }
@@ -182,6 +185,7 @@ struct AppConfig: Codable {
         showModifierGuideDone = try c.decodeIfPresent(Bool.self, forKey: .showModifierGuideDone) ?? false
         autoRestoreMinimized = try c.decodeIfPresent(Bool.self, forKey: .autoRestoreMinimized) ?? true
         switchAfterCloseAllWindows = try c.decodeIfPresent(Bool.self, forKey: .switchAfterCloseAllWindows) ?? true
+        clamshellNoSleep = try c.decodeIfPresent(Bool.self, forKey: .clamshellNoSleep) ?? false
         reverseVerticalScroll = try c.decodeIfPresent(Bool.self, forKey: .reverseVerticalScroll) ?? true
         smoothScroll = try c.decodeIfPresent(Bool.self, forKey: .smoothScroll) ?? true
     }

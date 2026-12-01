@@ -84,6 +84,14 @@ struct ContentView: View {
                 ))
                 .help(model.l("开启后，Cmd+W 关掉应用最后一个窗口时会自动切到上一个应用。"))
 
+                Toggle(model.l("合盖不休眠"), isOn: Binding(
+                    get: { model.config.clamshellNoSleep },
+                    set: { newValue in
+                        model.config.clamshellNoSleep = newValue
+                    }
+                ))
+                .help(model.l("合上盖子后保持系统运行，适合接电外接显示器使用；用电池时建议关闭，避免发热耗电。"))
+
                 Toggle(model.l("开机自动启动"), isOn: Binding(
                     get: { model.config.launchAtLogin },
                     set: { newValue in
@@ -248,7 +256,12 @@ struct ContentView: View {
 @MainActor
 final class AppModel: ObservableObject {
     @Published var config: AppConfig {
-        didSet { store.update(config); engine.updateConfig(config); scrollEngine.updateConfig(config) }
+        didSet {
+            store.update(config)
+            engine.updateConfig(config)
+            scrollEngine.updateConfig(config)
+            clamshell.apply(config.clamshellNoSleep)
+        }
     }
     @Published private(set) var permissionGranted = false
     @Published private(set) var engineRunning = false
@@ -260,6 +273,7 @@ final class AppModel: ObservableObject {
 
     let engine: EventEngine
     let scrollEngine: ScrollEngine
+    let clamshell = ClamshellManager()
     private let store: ConfigStore
     private let updateChecker = UpdateChecker()
 
@@ -278,6 +292,13 @@ final class AppModel: ObservableObject {
         self.engine = EventEngine(config: initialConfig)
         self.scrollEngine = ScrollEngine(config: initialConfig)
         self.config = initialConfig
+        // 内核调用失败时把开关回滚，避免 UI 显示开、实际内核位没置上。
+        self.clamshell.onFailure = { [weak self] in
+            self?.config.clamshellNoSleep = false
+        }
+        // didSet 在 init 期间不会触发，这里显式对齐内核位：
+        // 配置关闭时无条件发 0，清掉上次崩溃/强杀可能留下的残留。
+        self.clamshell.repair(enabled: initialConfig.clamshellNoSleep)
         self.permissionGranted = EventEngine.isTrusted()
         if self.permissionGranted {
             self.engineRunning = self.engine.start()

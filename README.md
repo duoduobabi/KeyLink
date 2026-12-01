@@ -12,12 +12,14 @@
 
 ## 功能
 
-内置 6 条快捷键规则，默认全部开启，可在面板中单独关闭：
+内置 9 条快捷键规则，默认全部开启，可在面板中单独关闭：
 
 | Windows 按键 | 实际效果 |
 |---|---|
 | `Alt + Tab` | `Cmd + Tab` 切换应用，按住可循环 |
 | `Cmd + Tab` | `Ctrl + Tab` 切换标签页，**仅外接键盘生效**（内置键盘保持原生切应用） |
+| `Cmd + Shift + Tab` | `Ctrl + Shift + Tab` 反向切换标签页，**仅外接键盘生效** |
+| `Cmd + Option + Tab` | `Ctrl + Shift + Tab` 反向切换标签页，**仅外接键盘生效** |
 | `Alt + \`` | `Cmd + \`` 切换当前应用的窗口，按住可循环 |
 | `PrintScreen` | `Cmd + Shift + 3` 全屏截图，保存到桌面 |
 | `Win + E` | 打开 Finder |
@@ -38,6 +40,7 @@
 - **开机自动启动**（默认关闭）
 - **切换应用时自动恢复最小化的窗口**（默认开启）：Alt+Tab 或内置键盘 Cmd+Tab 切到窗口被最小化的应用时，自动显示其窗口，等价于 macOS 原生的「按住 Option 松开 Cmd」技巧。
 - **关闭最后一个窗口后切换应用**（默认开启）：Cmd+W 关掉应用最后一个窗口时，自动切到上一个应用，避免停留在没有窗口的应用上。
+- **合盖不休眠**（默认关闭）：合上盖子后保持系统运行，适合接电源 + 外接显示器时使用；用电池时建议关闭，避免发热耗电。
 - **隐藏图标**：隐藏菜单栏图标，App 继续后台运行；再次双击 `dist/x86_64/KeyLink.app`（Intel）或 `dist/arm64/KeyLink.app`（M 芯片）即可恢复图标并打开面板。
 
 面板启动时会自动弹出。底部四个按钮：**隐藏图标 / 检查权限 / 检查更新 / 退出**。
@@ -115,10 +118,14 @@ open dist/arm64/KeyLink.app    # M 芯片
 事件链路：`HID → IOHIDSystem → WindowServer → CGEventTap → App`。
 
 - 通过 `CGEventTap`（`.cghidEventTap` / `.headInsertEventTap`）在事件到达应用前拦截按键；
-- 命中规则后吞掉原事件，按动作类型处理：合成组合键、维持按住状态、启动 App，或直接调用 Dock 私有函数；
+- 命中规则后吞掉原事件，按动作类型处理：合成组合键、维持按住状态、启动 App，或直接调用 Dock 的显示桌面通知；
 - `Cmd+Tab`、`Cmd+\`` 这类 WindowServer 级快捷键依赖修饰键的真实按下状态，因此用 `heldKeyCombo` 模拟持续按住 Cmd；
 - 「显示桌面」不是键盘事件而是 Dock 级动作，真机验证 7 种 F11/Fn 合成方式均无效，最终直接调用 `CoreDockSendNotification("com.apple.showdesktop.awake")`，与真实 F11 触发的请求一致；
 - 「自动恢复窗口」用辅助功能 API 恢复最小化窗口；原生 Cmd+Tab / Cmd+W 通过 CGEventTap 观察（不拦截），分别在切换完成、窗口关光时触发恢复或切走；「关闭最后一个窗口后切换应用」合成一次 Cmd+Tab 轻点，按系统 MRU 顺序切到上一个应用。
+
+### 合盖不休眠
+
+`caffeinate` / `IOPMAssertion` 只阻止空闲睡眠，拦不住合盖触发的睡眠。这里通过 IOKit 电源管理接口直接设置内核的合盖睡眠位：写入 1 禁用合盖睡眠，0 恢复。该位是内核全局状态，不随进程退出自动清除，因此 App 启动时会按配置对齐、退出时复位，运行期间每秒重设一次以防系统重置；调用失败会回滚开关，避免 UI 与实际状态不一致。内核接口编号可能随 macOS 版本变化，失效时只是开关无效，不影响其他功能。
 
 鼠标滚动由独立的 `ScrollEngine` 处理（实现原理参考 Mos，用 Swift 重写）：
 
@@ -140,6 +147,7 @@ KeyLink/
 │   ├── ContentView.swift   # 面板 UI 与 AppModel
 │   ├── EventEngine.swift   # CGEventTap 按键引擎与动作执行
 │   ├── ScrollEngine.swift  # 鼠标滚轮反转与平滑滚动
+│   ├── ClamshellManager.swift # 合盖不休眠
 │   ├── Models.swift        # 规则模型、修饰键掩码、键码常量
 │   ├── Presets.swift       # 内置规则定义（技术定义源）
 │   └── ConfigStore.swift   # 配置读写与迁移

@@ -53,6 +53,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// 退出时复位内核的合盖睡眠位（该位不会随进程退出自动清除）。
+    /// 崩溃/强杀时靠下次启动的对齐逻辑兜底。
+    func applicationWillTerminate(_ notification: Notification) {
+        model.clamshell.shutdown()
+    }
+
     /// 再次双击 .app 时系统会回调这里（App 已在运行）：恢复图标并弹出面板。
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if model.isStatusBarIconHidden {
