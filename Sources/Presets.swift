@@ -38,12 +38,38 @@ enum Presets {
         // keyboardType=40 限定只在外接 USB 键盘生效，内置键盘(58)保持原生 Cmd+Tab 切应用。
         KeyRule(
             id: "cmd-tab-to-ctrl-tab",
-            name: "Cmd + Tab → Ctrl + Tab",
+            name: "Cmd + Tab",
             detail: "外接键盘切换标签页（内置键盘不受影响）",
             keyCode: KeyCode.tab,
             requiredModifiers: .command,
             excludedModifiers: [.control, .option, .shift],
             action: .keyCombo(keyCode: KeyCode.tab, modifiers: .control),
+            enabled: true,
+            keyboardType: 40
+        ),
+        // Cmd+Shift+Tab → Ctrl+Shift+Tab（仅外接键盘）
+        // Windows 习惯：Ctrl+Shift+Tab 反向切换标签页。系统交换修饰键后，
+        // 物理 Ctrl+Shift+Tab 变成 Cmd+Shift+Tab（反向切应用），这里改回 Ctrl+Shift+Tab。
+        KeyRule(
+            id: "cmd-shift-tab-to-ctrl-shift-tab",
+            name: "Cmd + Shift + Tab",
+            detail: "外接键盘反向切换标签页（内置键盘不受影响）",
+            keyCode: KeyCode.tab,
+            requiredModifiers: [.command, .shift],
+            excludedModifiers: [.control, .option],
+            action: .keyCombo(keyCode: KeyCode.tab, modifiers: [.control, .shift]),
+            enabled: true,
+            keyboardType: 40
+        ),
+        // Cmd+Option+Tab → Ctrl+Shift+Tab（仅外接键盘）
+        KeyRule(
+            id: "cmd-option-tab-to-ctrl-shift-tab",
+            name: "Cmd + Option + Tab",
+            detail: "外接键盘反向切换标签页（内置键盘不受影响）",
+            keyCode: KeyCode.tab,
+            requiredModifiers: [.command, .option],
+            excludedModifiers: [.control, .shift],
+            action: .keyCombo(keyCode: KeyCode.tab, modifiers: [.control, .shift]),
             enabled: true,
             keyboardType: 40
         ),

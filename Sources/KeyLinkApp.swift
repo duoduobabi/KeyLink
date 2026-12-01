@@ -5,6 +5,12 @@ import AppKit
 struct KeyLinkApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
+    init() {
+        // 缩短系统 tooltip 的弹出延迟：默认 1000ms 太慢，改为 250ms。
+        // 只写本 App 的 domain，不影响其他程序；外观仍是系统原生 tooltip。
+        UserDefaults.standard.register(defaults: ["NSInitialToolTipDelay": 250])
+    }
+
     var body: some Scene {
         // 菜单栏图标由 AppDelegate 用 NSStatusItem 创建。
         Settings { EmptyView() }

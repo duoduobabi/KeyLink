@@ -34,7 +34,7 @@ struct ContentView: View {
                     HStack(spacing: 8) {
                         Text(rule.name)
                             .fontWeight(.medium)
-                        Text(model.l(rule.detail))
+                        Text(shortDetail(model.l(rule.detail)))
                             .font(.caption)
                             .foregroundColor(.secondary)
                         Spacer(minLength: 8)
@@ -44,6 +44,7 @@ struct ContentView: View {
                             .controlSize(.small)
                     }
                     .padding(.vertical, 3)
+                    .help(model.l(rule.detail))
                 }
             }
 
@@ -55,34 +56,25 @@ struct ContentView: View {
                     get: { model.config.reverseVerticalScroll },
                     set: { model.config.reverseVerticalScroll = $0 }
                 ))
+                .help(model.l("仅作用于鼠标滚轮，触控板保持原生设置。按住 Command 滚动时禁用平滑。"))
                 Toggle(model.l("平滑滚动"), isOn: Binding(
                     get: { model.config.smoothScroll },
                     set: { model.config.smoothScroll = $0 }
                 ))
-                Text(model.l("仅作用于鼠标滚轮，触控板保持原生设置。按住 Command 滚动时禁用平滑。"))
-                    .font(.caption2)
-                    .foregroundColor(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                .help(model.l("仅作用于鼠标滚轮，触控板保持原生设置。按住 Command 滚动时禁用平滑。"))
             }
 
-            VStack(alignment: .leading, spacing: 8) {
-                Toggle(model.l("开机自动启动"), isOn: Binding(
-                    get: { model.config.launchAtLogin },
-                    set: { newValue in
-                        model.setLaunchAtLogin(newValue)
-                    }
-                ))
+            Text(model.l("其他"))
+                .font(.headline)
 
+            VStack(alignment: .leading, spacing: 8) {
                 Toggle(model.l("切换应用时自动恢复最小化的窗口"), isOn: Binding(
                     get: { model.config.autoRestoreMinimized },
                     set: { newValue in
                         model.config.autoRestoreMinimized = newValue
                     }
                 ))
-                Text(model.l("开启后，Alt+Tab 或 Cmd+Tab 切到窗口已最小化的应用时会自动显示窗口，无需再按 Option。"))
-                    .font(.caption2)
-                    .foregroundColor(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                .help(model.l("开启后，Alt+Tab 或 Cmd+Tab 切到窗口已最小化的应用时会自动显示窗口，无需再按 Option。"))
 
                 Toggle(model.l("关闭最后一个窗口后切换应用"), isOn: Binding(
                     get: { model.config.switchAfterCloseAllWindows },
@@ -90,10 +82,14 @@ struct ContentView: View {
                         model.config.switchAfterCloseAllWindows = newValue
                     }
                 ))
-                Text(model.l("开启后，Cmd+W 关掉应用最后一个窗口时会自动切到上一个应用。"))
-                    .font(.caption2)
-                    .foregroundColor(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                .help(model.l("开启后，Cmd+W 关掉应用最后一个窗口时会自动切到上一个应用。"))
+
+                Toggle(model.l("开机自动启动"), isOn: Binding(
+                    get: { model.config.launchAtLogin },
+                    set: { newValue in
+                        model.setLaunchAtLogin(newValue)
+                    }
+                ))
 
                 HStack(spacing: 12) {
                     Button(model.l("隐藏图标")) { model.setStatusBarIconHidden(true) }
@@ -207,6 +203,23 @@ struct ContentView: View {
     /// 从 Info.plist 的 CFBundleShortVersionString 读取版本号，不硬编码。
     private var version: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+    }
+
+    /// 规则行的简洁描述：去掉括号（中文全角/英文半角）及其内容，
+    /// 完整文案（含括号说明）仍通过 .help() 在悬停时显示。
+    private func shortDetail(_ detail: String) -> String {
+        var result = detail
+        // 全角括号 （…）
+        while let open = result.range(of: "（"),
+              let close = result.range(of: "）", range: open.upperBound..<result.endIndex) {
+            result.removeSubrange(open.lowerBound..<close.upperBound)
+        }
+        // 半角括号 (…)
+        while let open = result.range(of: "("),
+              let close = result.range(of: ")", range: open.upperBound..<result.endIndex) {
+            result.removeSubrange(open.lowerBound..<close.upperBound)
+        }
+        return result.trimmingCharacters(in: .whitespaces)
     }
 
     /// 有新版本时的弹窗文案：版本号 + 发行说明（若有）

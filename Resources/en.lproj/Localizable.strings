@@ -6,6 +6,7 @@
 /* Section titles and status */
 "快捷键规则" = "Keyboard Shortcuts";
 "鼠标滚动" = "Mouse Scrolling";
+"其他" = "Other";
 "辅助功能权限已授予" = "Accessibility permission granted";
 "尚未获得辅助功能权限" = "Accessibility permission not granted";
 "映射运行中" = "Mapping active";
@@ -14,6 +15,7 @@
 /* Shortcut rule details */
 "切换应用（按住可循环）" = "Switch apps (hold to cycle)";
 "外接键盘切换标签页（内置键盘不受影响）" = "Switch tabs on external keyboard (built-in keyboard unaffected)";
+"外接键盘反向切换标签页（内置键盘不受影响）" = "Switch tabs backward on external keyboard (built-in keyboard unaffected)";
 "切换当前应用的窗口（按住可循环）" = "Switch windows of current app (hold to cycle)";
 "全屏截图保存到桌面" = "Full-screen screenshot to Desktop";
 "打开 Finder（物理 Win 键交换后是 Ctrl）" = "Open Finder (physical Win key becomes Ctrl after swap)";

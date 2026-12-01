@@ -32,6 +32,15 @@ final class EventEngine {
     /// heldKeyCombo 的状态：当前哪一个规则正在"按住"
     private var heldRuleID: String?
 
+    /// 普通规则在 keyDown 时按原始 keyCode 记下实际命中的动作，keyUp 时按同一 keyCode 配对收尾。
+    /// 不能用 keyUp 的 event.flags 重新匹配规则：用户常先松修饰键再松主键（如先松 Shift 再松 Tab），
+    /// 那时 flags 已不含组合修饰键，会匹配到别的规则或匹配不到，导致合成键只按下不抬起。
+    private enum PressedAction {
+        case combo(key: CGKeyCode, mods: ModifierMask)  // keyUp 时需补发抬起事件
+        case consumed                                    // 无合成键，但 keyDown/keyUp 都要拦截
+    }
+    private var pressedKeys: [UInt16: PressedAction] = [:]
+
     /// 原生 Cmd+Tab 观察状态：内置键盘按系统切换器时，Tab 按下置位，Cmd 松开时触发恢复。
     /// 自己合成的事件在 handle() 开头已放行，不会污染这里。
     private var nativeCmdTabObserved = false
@@ -111,6 +120,7 @@ final class EventEngine {
         tap = nil
         runLoopSource = nil
         heldRuleID = nil
+        pressedKeys.removeAll()
         nativeCmdTabObserved = false
         nativeCmdWObserved = false
         switchGeneration += 1  // 作废仍在等待的切走轮询链
@@ -148,7 +158,7 @@ final class EventEngine {
         case .keyDown:
             return handleKeyDown(key: key, modifiers: modifiers, isRepeat: isRepeat, kbType: kbType, event: event)
         case .keyUp:
-            return handleKeyUp(key: key, kbType: kbType, event: event)
+            return handleKeyUp(key: key, event: event)
         case .flagsChanged:
             return handleFlagsChanged(key: key, modifiers: modifiers, event: event)
         default:
@@ -241,6 +251,7 @@ final class EventEngine {
 
         switch rule.action {
         case .keyCombo(let k, let mods):
+            pressedKeys[key] = .combo(key: k, mods: mods)
             postKey(k, down: true, flags: mods.cgFlags)
             return nil
 
@@ -251,6 +262,7 @@ final class EventEngine {
             return nil
 
         case .launchApp(let bundleID):
+            pressedKeys[key] = .consumed
             launchApp(bundleID: bundleID)
             return nil
 
@@ -263,12 +275,13 @@ final class EventEngine {
 
         case .showDesktop:
             // Dock 级动作：直接通知 Dock，不合成任何按键。
+            pressedKeys[key] = .consumed
             showDesktop()
             return nil
         }
     }
 
-    private func handleKeyUp(key: UInt16, kbType: Int64, event: CGEvent) -> Unmanaged<CGEvent>? {
+    private func handleKeyUp(key: UInt16, event: CGEvent) -> Unmanaged<CGEvent>? {
         if let heldID = heldRuleID,
            let rule = config.rules.first(where: { $0.id == heldID && $0.enabled }),
            key == rule.keyCode {
@@ -280,18 +293,16 @@ final class EventEngine {
             return nil
         }
 
-        // 普通组合键：需要补一个抬起事件，否则目标应用会认为键一直按着
-        let modifiers = ModifierMask.from(event.flags)
-        if let rule = config.rules.first(where: { $0.enabled && $0.matches(key: key, modifiers: modifiers, keyboardType: kbType) }) {
-            switch rule.action {
-            case .keyCombo(let k, let mods):
+        // 按 keyDown 时记录的动作配对收尾。不能用此刻的 event.flags 重新匹配规则：
+        // 用户常先松修饰键再松主键，那时 flags 已不含组合修饰键，会配错或配不到。
+        if let action = pressedKeys.removeValue(forKey: key) {
+            switch action {
+            case .combo(let k, let mods):
                 postKey(k, down: false, flags: mods.cgFlags)
-                return nil
-            case .launchApp, .showDesktop:
-                return nil
-            default:
+            case .consumed:
                 break
             }
+            return nil
         }
 
         return Unmanaged.passUnretained(event)
